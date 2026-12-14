@@ -71,8 +71,10 @@ public class LedgerRepository {
     public Uni<Void> initialize() {
         return ensureIndex("accountId")
                 .chain(() -> ensureIndex("timestamp"))
-                .chain(() -> seedAccount("001-0001", "Ana Peru", "2000"))
-                .chain(() -> seedAccount("001-0002", "Luis Acuña", "800"))
+                .chain(() -> seedAccount("001-0001", "Pedro Campos", "2000"))
+                .chain(() -> seedAccount("001-0002", "Karla Fuentes", "1800"))
+				.chain(() -> seedAccount("001-0003", "Angela Gonzales", "1800"))
+				.chain(() -> seedAccount("001-0004", "Antonio Vargas", "700"))
                 .replaceWithVoid();
     }
 
