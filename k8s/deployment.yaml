@@ -35,16 +35,18 @@ spec:
                   key: mongo-uri
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /q/health/ready
               port: 8085
-            initialDelaySeconds: 30
+            initialDelaySeconds: 10
             periodSeconds: 10
+            failureThreshold: 6
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /q/health/live
               port: 8085
-            initialDelaySeconds: 60
+            initialDelaySeconds: 30
             periodSeconds: 15
+            failureThreshold: 3
           resources:
             requests:
               cpu: 250m
