@@ -19,9 +19,11 @@ import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.bson.types.ObjectId;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.jboss.logging.Logger;
 
 @ApplicationScoped
 public class LedgerRepository {
+    private static final Logger LOG = Logger.getLogger(LedgerRepository.class);
     @Inject ReactiveMongoClient client;
     @ConfigProperty(name = "quarkus.mongodb.connection-string") String connectionString;
 
@@ -67,11 +69,19 @@ public class LedgerRepository {
     }
 
     public Uni<Void> initialize() {
-        return collection("transactions").createIndex(Indexes.ascending("accountId"))
-                .chain(() -> collection("transactions").createIndex(Indexes.ascending("timestamp")))
+        return ensureIndex("accountId")
+                .chain(() -> ensureIndex("timestamp"))
                 .chain(() -> seedAccount("001-0001", "Ana Peru", "2000"))
                 .chain(() -> seedAccount("001-0002", "Luis Acuña", "800"))
                 .replaceWithVoid();
+    }
+
+    // Un fallo al crear un indice no debe tumbar el arranque del pod: se registra y se sigue.
+    private Uni<Void> ensureIndex(String field) {
+        return collection("transactions").createIndex(Indexes.ascending(field))
+                .replaceWithVoid()
+                .onFailure().invoke(e -> LOG.warnf("index_creation_failed field=%s error=%s", field, e.getMessage()))
+                .onFailure().recoverWithNull();
     }
 
     private Uni<?> seedAccount(String number, String name, String balance) {

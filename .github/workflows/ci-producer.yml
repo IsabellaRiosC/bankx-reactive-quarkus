@@ -1,0 +1,68 @@
+name: ci-producer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  RG: rg-cardops-demo
+  AKS: aks-cardops-demo
+  COSMOS: cosmos-cardops-demo
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/transactions-service
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build jar
+        run: mvn -B -DskipTests package
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Get AKS credentials
+        run: az aks get-credentials -g "$RG" -n "$AKS" --overwrite-existing
+
+      - name: Ensure Cosmos Mongo secret
+        run: |
+          CONN=$(az cosmosdb keys list -g "$RG" -n "$COSMOS" --type connection-strings \
+            --query "connectionStrings[0].connectionString" -o tsv)
+          echo "::add-mask::$CONN"
+          # La cadena de Cosmos no trae nombre de base: se agrega /bankx para que la app use esa base.
+          CONN=$(echo "$CONN" | sed 's#/?#/bankx?#')
+          kubectl create secret generic cosmos-mongo-secret \
+            --from-literal=mongo-uri="$CONN" --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Deploy to AKS
+        run: |
+          sed -i "s|IMAGE_PLACEHOLDER|${IMAGE}:${GITHUB_SHA}|" k8s/deployment.yaml
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/transactions-service --timeout=300s
+
+      - name: Show resources
+        run: kubectl get deploy,svc,ingress,pods -o wide
