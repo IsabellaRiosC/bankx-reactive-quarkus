@@ -1,0 +1,9 @@
+*
+!pom.xml
+!src/
+!src/main/
+!src/main/**
+!target/*-runner
+!target/*-runner.jar
+!target/lib/*
+!target/quarkus-app/*
