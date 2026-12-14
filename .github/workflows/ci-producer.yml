@@ -65,4 +65,17 @@ jobs:
           kubectl rollout status deployment/transactions-service --timeout=300s
 
       - name: Show resources
+        if: always()
         run: kubectl get deploy,svc,ingress,pods -o wide
+
+      - name: Diagnose rollout failure
+        if: failure()
+        run: |
+          kubectl get pods -l app=transactions-service -o wide
+          POD=$(kubectl get pods -l app=transactions-service --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}')
+          echo "=== Pod mas reciente: $POD"
+          kubectl describe pod "$POD" | tail -40
+          echo "=== Logs actuales"
+          kubectl logs "$POD" --tail=150 || true
+          echo "=== Logs del arranque anterior (si se reinicio)"
+          kubectl logs "$POD" --previous --tail=150 || true
